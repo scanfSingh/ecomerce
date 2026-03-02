@@ -1,0 +1,46 @@
+import { MongoClient, MongoClientOptions } from "mongodb";
+
+const options: MongoClientOptions = {
+  appName: "ecomerce",
+  tlsAllowInvalidCertificates: true,
+  tlsAllowInvalidHostnames: true,
+};
+
+let client: MongoClient | null = null;
+
+function getClient(): MongoClient {
+  if (!process.env.MONGODB_URI) {
+    throw new Error('Invalid/Missing environment variable: "MONGODB_URI"');
+  }
+
+  const uri = process.env.MONGODB_URI;
+
+  if (process.env.NODE_ENV === "development") {
+    const globalWithMongo = global as typeof globalThis & {
+      _mongoClient?: MongoClient;
+    };
+
+    if (!globalWithMongo._mongoClient) {
+      globalWithMongo._mongoClient = new MongoClient(uri, options);
+    }
+    return globalWithMongo._mongoClient;
+  } else {
+    if (!client) {
+      client = new MongoClient(uri, options);
+    }
+    return client;
+  }
+}
+
+const clientProxy = new Proxy({} as MongoClient, {
+  get(_target, prop) {
+    const actualClient = getClient();
+    const value = (actualClient as unknown as Record<string, unknown>)[prop as string];
+    if (typeof value === "function") {
+      return value.bind(actualClient);
+    }
+    return value;
+  },
+});
+
+export default clientProxy;
